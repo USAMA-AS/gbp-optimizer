@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { LoadingSpinner } from "@/components/shared/loading-spinner";
@@ -83,7 +83,7 @@ function buildQuery(params: {
   return q.toString();
 }
 
-export default function ChangelogPage() {
+function ChangelogPageContent() {
   const searchParams = useSearchParams();
   const [entries, setEntries] = useState<ChangelogEntry[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
@@ -362,5 +362,13 @@ export default function ChangelogPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function ChangelogPage() {
+  return (
+    <Suspense fallback={<div className="text-slate-600">Loading…</div>}>
+      <ChangelogPageContent />
+    </Suspense>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useLocationContext } from "@/hooks/use-location-context";
@@ -39,7 +39,7 @@ function buildQuery(locationId: string, publishStatus?: string) {
   return q.toString();
 }
 
-export default function PostsPage() {
+function PostsPageContent() {
   const { context, loading: contextLoading } = useLocationContext();
   const [posts, setPosts] = useState<PostListItem[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
@@ -310,5 +310,13 @@ export default function PostsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function PostsPage() {
+  return (
+    <Suspense fallback={<div className="text-slate-600">Loading…</div>}>
+      <PostsPageContent />
+    </Suspense>
   );
 }

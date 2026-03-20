@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useLocationContext } from "@/hooks/use-location-context";
@@ -87,7 +87,7 @@ function buildQuery(
   return q.toString();
 }
 
-export default function ReviewsPage() {
+function ReviewsPageContent() {
   const { context, loading: contextLoading } = useLocationContext();
   const [reviews, setReviews] = useState<ReviewListItem[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
@@ -639,5 +639,13 @@ export default function ReviewsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function ReviewsPage() {
+  return (
+    <Suspense fallback={<div className="text-slate-600">Loading…</div>}>
+      <ReviewsPageContent />
+    </Suspense>
   );
 }

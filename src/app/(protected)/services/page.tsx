@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useLocationContext } from "@/hooks/use-location-context";
@@ -29,7 +29,7 @@ interface Location {
   businessAccount: { accountName: string };
 }
 
-export default function ServicesPage() {
+function ServicesPageContent() {
   const [services, setServices] = useState<ServiceListItem[]>([]);
   const [suggestion, setSuggestion] = useState<ServiceSuggestion | null>(null);
   const [locations, setLocations] = useState<Location[]>([]);
@@ -302,5 +302,13 @@ export default function ServicesPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function ServicesPage() {
+  return (
+    <Suspense fallback={<div className="text-slate-600">Loading…</div>}>
+      <ServicesPageContent />
+    </Suspense>
   );
 }
