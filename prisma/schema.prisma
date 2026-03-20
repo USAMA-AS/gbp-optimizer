@@ -1,0 +1,644 @@
+// GBP Optimizer V1 — Prisma Schema
+// Matches docs/database/02-schema.sql
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  admin
+  strategist
+  specialist
+  viewer
+}
+
+enum ConnectionStatus {
+  active
+  revoked
+  expired
+}
+
+enum AccountType {
+  organization
+  person
+}
+
+enum LocationStatus {
+  active
+  closed
+  suspended
+}
+
+enum LocationType {
+  storefront
+  service_area
+  hybrid
+}
+
+enum SyncStatus {
+  success
+  failed
+  in_progress
+}
+
+enum SourceType {
+  google
+  manual
+  gbp_optimizer
+}
+
+enum ServiceStatus {
+  active
+  removed
+}
+
+enum PostType {
+  standard
+  offer
+  event
+  alert
+}
+
+enum CtaType {
+  call
+  book
+  order
+  learn_more
+}
+
+enum PublishStatus {
+  draft
+  needs_review
+  approved
+  published
+  failed
+}
+
+enum MediaType {
+  photo
+  video
+  logo
+  cover
+}
+
+enum ResponseStatus {
+  responded
+  pending
+}
+
+enum DraftStatus {
+  draft
+  needs_review
+  approved
+  published
+}
+
+enum DraftTone {
+  professional
+  friendly
+  empathetic
+}
+
+enum RecommendationType {
+  category
+  service
+  description
+  post
+  review_response
+  media
+  attribute
+  core_info
+}
+
+enum RecommendationPriority {
+  critical
+  high
+  medium
+  low
+}
+
+enum RecommendationStatus {
+  new
+  drafted
+  needs_review
+  approved
+  rejected
+  published
+  failed
+}
+
+enum EstimatedImpact {
+  high
+  medium
+  low
+}
+
+enum ApprovalDecision {
+  approved
+  rejected
+  request_changes
+}
+
+enum ChangelogEntityType {
+  category
+  service
+  business_description
+  post
+  review_response
+  attribute
+  hours
+  contact
+  recommendation
+}
+
+enum ChangelogActionType {
+  create
+  update
+  delete
+  submitted
+  approved
+  rejected
+  request_changes
+}
+
+enum PublishResult {
+  success
+  failed
+  pending
+  partially_applied
+}
+
+enum TriggeredBy {
+  recommendation
+  manual
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String   @db.VarChar(255)
+  email        String   @unique @db.VarChar(255)
+  role         UserRole
+  isActive     Boolean  @default(true) @map("is_active")
+  passwordHash String?  @map("password_hash") @db.VarChar(255)
+  image        String?  @db.VarChar(512)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  locationContext  UserLocationContext?
+  googleConnections      GoogleConnection[]
+  reviewResponseDrafts   ReviewResponseDraft[] @relation("EditedBy")
+  approvedReviewDrafts   ReviewResponseDraft[] @relation("ApprovedBy")
+  rejectedReviewDrafts   ReviewResponseDraft[] @relation("RejectedBy")
+  approvedPosts           Post[]                @relation("ApprovedBy")
+  rejectedPosts           Post[]                @relation("RejectedBy")
+  approvedServices        Service[]             @relation("ApprovedService")
+  rejectedServices        Service[]             @relation("RejectedService")
+  recommendationsCreated  Recommendation[]      @relation("RecommendationCreatedBy")
+  recommendationsEdited   Recommendation[]      @relation("RecommendationEditedBy")
+  recommendationsSubmitted Recommendation[]    @relation("RecommendationSubmittedBy")
+  approvalsSubmitted     Approval[]            @relation("SubmittedBy")
+  approvalsReviewed      Approval[]            @relation("ReviewedBy")
+  changeLogApprovedBy    ChangeLog[]           @relation("ApprovedByUser")
+  changeLogPublishedBy   ChangeLog[]           @relation("PublishedByUser")
+
+  @@map("users")
+}
+
+model GoogleConnection {
+  id                     String           @id @default(uuid()) @db.Uuid
+  userId                 String           @map("user_id") @db.Uuid
+  googleAccountEmail     String           @map("google_account_email") @db.VarChar(255)
+  accessTokenReference   String?          @map("access_token_reference") @db.VarChar(512)
+  refreshTokenReference  String?          @map("refresh_token_reference") @db.VarChar(512)
+  tokenExpiry            DateTime?        @map("token_expiry") @db.Timestamptz
+  scopes                 String[]
+  status                 ConnectionStatus @default(active)
+  createdAt              DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt              DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  businessAccounts BusinessAccount[]
+
+  @@index([userId])
+  @@index([status])
+  @@map("google_connections")
+}
+
+model UserLocationContext {
+  id                   String   @id @default(uuid()) @db.Uuid
+  userId               String   @unique @map("user_id") @db.Uuid
+  selectedAccountId    String?  @map("selected_account_id") @db.Uuid
+  selectedLocationId   String?  @map("selected_location_id") @db.Uuid
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  selectedAccount  BusinessAccount? @relation(fields: [selectedAccountId], references: [id], onDelete: SetNull)
+  selectedLocation Location?        @relation(fields: [selectedLocationId], references: [id], onDelete: SetNull)
+
+  @@map("user_location_context")
+}
+
+model BusinessAccount {
+  id                  String   @id @default(uuid()) @db.Uuid
+  googleConnectionId  String   @map("google_connection_id") @db.Uuid
+  externalAccountId   String   @map("external_account_id") @db.VarChar(255)
+  accountName         String   @map("account_name") @db.VarChar(255)
+  accountType         AccountType? @map("account_type")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  googleConnection GoogleConnection @relation(fields: [googleConnectionId], references: [id], onDelete: Cascade)
+  locations        Location[]
+  selectedByContexts UserLocationContext[]
+
+  @@unique([googleConnectionId, externalAccountId])
+  @@index([googleConnectionId])
+  @@map("business_accounts")
+}
+
+model Location {
+  id                String         @id @default(uuid()) @db.Uuid
+  businessAccountId String         @map("business_account_id") @db.Uuid
+  externalLocationId String        @map("external_location_id") @db.VarChar(255)
+  locationName      String         @map("location_name") @db.VarChar(255)
+  storeCode         String?        @map("store_code") @db.VarChar(100)
+  status            LocationStatus @default(active)
+  primaryPhone      String?        @map("primary_phone") @db.VarChar(50)
+  websiteUrl        String?        @map("website_url") @db.VarChar(512)
+  profileUrl        String?        @map("profile_url") @db.VarChar(512)
+  locationType      LocationType?  @map("location_type")
+  addressJson       Json?          @map("address_json")
+  serviceAreaJson   Json?          @map("service_area_json")
+  latitude          Decimal?       @db.Decimal(10, 8)
+  longitude         Decimal?       @db.Decimal(11, 8)
+  hoursJson         Json?          @map("hours_json")
+  specialHoursJson  Json?          @map("special_hours_json")
+  lastSyncedAt      DateTime?      @map("last_synced_at") @db.Timestamptz
+  syncStatus        SyncStatus?    @map("sync_status")
+  syncError         String?        @map("sync_error") @db.Text
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+
+  businessAccount      BusinessAccount      @relation(fields: [businessAccountId], references: [id], onDelete: Cascade)
+  selectedByContexts   UserLocationContext[]
+  categories           Category[]
+  attributes           Attribute[]
+  businessDescription  BusinessDescription?
+  services             Service[]
+  posts                Post[]
+  photoAssets          PhotoAsset[]
+  reviews              Review[]
+  performanceSnapshots PerformanceSnapshot[]
+  auditScores          AuditScore[]
+  recommendations      Recommendation[]
+  changeLogs           ChangeLog[]
+  aiGenerationLogs     AiGenerationLog[]
+
+  @@unique([businessAccountId, externalLocationId])
+  @@index([businessAccountId])
+  @@index([syncStatus])
+  @@index([lastSyncedAt])
+  @@map("locations")
+}
+
+model Category {
+  id                  String     @id @default(uuid()) @db.Uuid
+  locationId          String     @map("location_id") @db.Uuid
+  externalCategoryId  String?    @map("external_category_id") @db.VarChar(255)
+  categoryName        String     @map("category_name") @db.VarChar(255)
+  isPrimary           Boolean    @default(false) @map("is_primary")
+  source              SourceType?
+  createdAt           DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime   @updatedAt @map("updated_at") @db.Timestamptz
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@index([locationId])
+  @@map("categories")
+}
+
+model Attribute {
+  id                  String      @id @default(uuid()) @db.Uuid
+  locationId          String      @map("location_id") @db.Uuid
+  externalAttributeId String?     @map("external_attribute_id") @db.VarChar(255)
+  attributeName       String      @map("attribute_name") @db.VarChar(255)
+  attributeValue      String?     @map("attribute_value") @db.VarChar(255)
+  source              SourceType?
+  createdAt           DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@index([locationId])
+  @@index([locationId, attributeName])
+  @@map("attributes")
+}
+
+model BusinessDescription {
+  id             String    @id @default(uuid()) @db.Uuid
+  locationId     String    @unique @map("location_id") @db.Uuid
+  currentText    String?   @map("current_text") @db.Text
+  lastSyncedAt   DateTime? @map("last_synced_at") @db.Timestamptz
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@map("business_descriptions")
+}
+
+model Service {
+  id                 String         @id @default(uuid()) @db.Uuid
+  locationId         String         @map("location_id") @db.Uuid
+  externalServiceId  String?        @map("external_service_id") @db.VarChar(255)
+  serviceName        String         @map("service_name") @db.VarChar(255)
+  description        String?        @db.Text
+  categoryGroup      String?        @map("category_group") @db.VarChar(255)
+  status             ServiceStatus  @default(active)
+  publishStatus      PublishStatus? @map("publish_status")
+  displayOrder       Int?           @map("display_order")
+  source             SourceType?
+  approvedByUserId   String?        @map("approved_by_user_id") @db.Uuid
+  approvedAt         DateTime?      @map("approved_at") @db.Timestamptz
+  rejectedByUserId   String?        @map("rejected_by_user_id") @db.Uuid
+  rejectedAt         DateTime?      @map("rejected_at") @db.Timestamptz
+  rejectionNotes     String?        @map("rejection_notes") @db.Text
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+
+  location        Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  approvedByUser  User?    @relation("ApprovedService", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  rejectedByUser  User?    @relation("RejectedService", fields: [rejectedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([locationId])
+  @@index([locationId, serviceName])
+  @@index([locationId, publishStatus])
+  @@map("services")
+}
+
+model Post {
+  id                  String        @id @default(uuid()) @db.Uuid
+  locationId          String        @map("location_id") @db.Uuid
+  externalPostId      String?       @map("external_post_id") @db.VarChar(255)
+  postType            PostType?     @map("post_type")
+  title               String?       @db.VarChar(255)
+  body                String?       @db.Text
+  ctaType             CtaType?      @map("cta_type")
+  ctaUrl              String?       @map("cta_url") @db.VarChar(512)
+  mediaJson           Json?         @map("media_json")
+  publishStatus       PublishStatus? @map("publish_status")
+  publishedAt         DateTime?     @map("published_at") @db.Timestamptz
+  approvedByUserId    String?       @map("approved_by_user_id") @db.Uuid
+  approvedAt          DateTime?     @map("approved_at") @db.Timestamptz
+  rejectedByUserId    String?       @map("rejected_by_user_id") @db.Uuid
+  rejectedAt          DateTime?     @map("rejected_at") @db.Timestamptz
+  rejectionNotes      String?       @map("rejection_notes") @db.Text
+  source              SourceType?
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+
+  location        Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  approvedByUser  User?    @relation("ApprovedBy", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  rejectedByUser  User?    @relation("RejectedBy", fields: [rejectedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([locationId])
+  @@index([locationId, publishStatus])
+  @@index([publishedAt])
+  @@index([publishStatus])
+  @@map("posts")
+}
+
+model PhotoAsset {
+  id               String    @id @default(uuid()) @db.Uuid
+  locationId       String    @map("location_id") @db.Uuid
+  externalMediaId  String?   @map("external_media_id") @db.VarChar(255)
+  fileName         String?   @map("file_name") @db.VarChar(255)
+  mediaType        MediaType? @map("media_type")
+  topicTag         String?   @map("topic_tag") @db.VarChar(255)
+  serviceTag       String?   @map("service_tag") @db.VarChar(255)
+  uploadedAt       DateTime? @map("uploaded_at") @db.Timestamptz
+  source           SourceType?
+  metadataJson     Json?     @map("metadata_json")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@index([locationId])
+  @@index([mediaType])
+  @@index([uploadedAt])
+  @@map("photo_assets")
+}
+
+model Review {
+  id                 String         @id @default(uuid()) @db.Uuid
+  locationId         String         @map("location_id") @db.Uuid
+  externalReviewId   String?        @map("external_review_id") @db.VarChar(255)
+  reviewerName       String?        @map("reviewer_name") @db.VarChar(255)
+  rating             Int?
+  reviewText         String?        @map("review_text") @db.Text
+  reviewDate         DateTime?      @map("review_date") @db.Timestamptz
+  responseStatus     ResponseStatus? @map("response_status")
+  responseText       String?        @map("response_text") @db.Text
+  respondedAt        DateTime?      @map("responded_at") @db.Timestamptz
+  sentimentScore     Decimal?       @map("sentiment_score") @db.Decimal(3, 2)
+  keywordSummaryJson Json?          @map("keyword_summary_json")
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+
+  location Location             @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  drafts   ReviewResponseDraft[]
+
+  @@index([locationId])
+  @@index([responseStatus])
+  @@index([locationId, responseStatus])
+  @@map("reviews")
+}
+
+model ReviewResponseDraft {
+  id                 String     @id @default(uuid()) @db.Uuid
+  reviewId           String     @map("review_id") @db.Uuid
+  draftText          String     @map("draft_text") @db.Text
+  tone               DraftTone?
+  aiModel            String?    @map("ai_model") @db.VarChar(100)
+  status             DraftStatus @default(draft)
+  editedByUserId     String?    @map("edited_by_user_id") @db.Uuid
+  approvedByUserId   String?    @map("approved_by_user_id") @db.Uuid
+  approvedAt         DateTime?  @map("approved_at") @db.Timestamptz
+  rejectedByUserId   String?    @map("rejected_by_user_id") @db.Uuid
+  rejectedAt         DateTime?  @map("rejected_at") @db.Timestamptz
+  rejectionNotes     String?    @map("rejection_notes") @db.Text
+  createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime   @updatedAt @map("updated_at") @db.Timestamptz
+
+  review         Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  editedByUser   User?  @relation("EditedBy", fields: [editedByUserId], references: [id], onDelete: SetNull)
+  approvedByUser User?  @relation("ApprovedBy", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  rejectedByUser User?  @relation("RejectedBy", fields: [rejectedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([reviewId])
+  @@index([status])
+  @@map("review_response_drafts")
+}
+
+model PerformanceSnapshot {
+  id                String   @id @default(uuid()) @db.Uuid
+  locationId        String   @map("location_id") @db.Uuid
+  snapshotDate      DateTime @map("snapshot_date") @db.Date
+  calls             Int?
+  websiteClicks     Int?     @map("website_clicks")
+  directionRequests Int?     @map("direction_requests")
+  profileViews      Int?     @map("profile_views")
+  searchTermsJson   Json?    @map("search_terms_json")
+  photoViews        Int?     @map("photo_views")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@unique([locationId, snapshotDate])
+  @@index([locationId])
+  @@map("performance_snapshots")
+}
+
+model AuditScore {
+  id                 String   @id @default(uuid()) @db.Uuid
+  locationId         String   @map("location_id") @db.Uuid
+  auditDate          DateTime @map("audit_date") @db.Date
+  overallScore       Int?
+  completenessScore  Int?     @map("completeness_score")
+  categoryScore      Int?     @map("category_score")
+  serviceScore       Int?     @map("service_score")
+  contentScore       Int?     @map("content_score")
+  mediaScore         Int?     @map("media_score")
+  reviewScore        Int?     @map("review_score")
+  engagementScore    Int?     @map("engagement_score")
+  attributeScore     Int?     @map("attribute_score")
+  notesJson          Json?    @map("notes_json")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@unique([locationId, auditDate])
+  @@index([locationId])
+  @@index([locationId, auditDate(sort: Desc)])
+  @@map("audit_scores")
+}
+
+model Recommendation {
+  id                  String               @id @default(uuid()) @db.Uuid
+  locationId          String               @map("location_id") @db.Uuid
+  recommendationType  RecommendationType   @map("recommendation_type")
+  priority            RecommendationPriority
+  title               String               @db.VarChar(255)
+  summary             String?              @db.Text
+  rationale           String?              @db.Text
+  targetEntityType    String?              @map("target_entity_type") @db.VarChar(50)
+  targetEntityId      String?              @map("target_entity_id") @db.Uuid
+  currentValueJson       Json?                @map("current_value_json")
+  proposedValueJson      Json?                @map("proposed_value_json")
+  originalProposedValueJson Json?             @map("original_proposed_value_json")
+  aiConfidence        Decimal?             @map("ai_confidence") @db.Decimal(3, 2)
+  estimatedImpact     EstimatedImpact?     @map("estimated_impact")
+  status              RecommendationStatus @default(new)
+  createdBySystem     Boolean              @default(true) @map("created_by_system")
+  createdByUserId     String?              @map("created_by_user_id") @db.Uuid
+  editedAt            DateTime?            @map("edited_at") @db.Timestamptz
+  editedByUserId      String?              @map("edited_by_user_id") @db.Uuid
+  submittedAt         DateTime?            @map("submitted_at") @db.Timestamptz
+  submittedByUserId   String?              @map("submitted_by_user_id") @db.Uuid
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz
+
+  location        Location    @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  createdByUser   User?       @relation("RecommendationCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  editedByUser    User?       @relation("RecommendationEditedBy", fields: [editedByUserId], references: [id], onDelete: SetNull)
+  submittedByUser User?       @relation("RecommendationSubmittedBy", fields: [submittedByUserId], references: [id], onDelete: SetNull)
+  approvals       Approval[]
+  changeLogs  ChangeLog[]
+
+  @@index([locationId])
+  @@index([status])
+  @@index([locationId, status])
+  @@index([recommendationType])
+  @@index([priority])
+  @@map("recommendations")
+}
+
+model Approval {
+  id                 String          @id @default(uuid()) @db.Uuid
+  recommendationId   String          @map("recommendation_id") @db.Uuid
+  submittedByUserId  String?  @map("submitted_by_user_id") @db.Uuid
+  reviewedByUserId   String?  @map("reviewed_by_user_id") @db.Uuid
+  decision           ApprovalDecision
+  priorStatus        String?         @map("prior_status") @db.VarChar(50)
+  newStatus          String?         @map("new_status") @db.VarChar(50)
+  reviewNotes        String?         @map("review_notes") @db.Text
+  reviewedAt         DateTime?       @map("reviewed_at") @db.Timestamptz
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+
+  recommendation   Recommendation @relation(fields: [recommendationId], references: [id], onDelete: Cascade)
+  submittedByUser  User?          @relation("SubmittedBy", fields: [submittedByUserId], references: [id], onDelete: SetNull)
+  reviewedByUser   User?          @relation("ReviewedBy", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([recommendationId])
+  @@index([reviewedByUserId])
+  @@map("approvals")
+}
+
+model ChangeLog {
+  id                   String             @id @default(uuid()) @db.Uuid
+  locationId           String             @map("location_id") @db.Uuid
+  entityType           ChangelogEntityType @map("entity_type")
+  entityId             String?            @map("entity_id") @db.Uuid
+  actionType           ChangelogActionType @map("action_type")
+  previousValueJson    Json?              @map("previous_value_json")
+  newValueJson         Json?              @map("new_value_json")
+  triggeredBy          TriggeredBy?       @map("triggered_by")
+  recommendationId     String?            @map("recommendation_id") @db.Uuid
+  approvedByUserId     String?            @map("approved_by_user_id") @db.Uuid
+  publishedByUserId    String?            @map("published_by_user_id") @db.Uuid
+  publishedAt          DateTime?          @map("published_at") @db.Timestamptz
+  publishResult        PublishResult?     @map("publish_result")
+  publishError         String?            @map("publish_error") @db.Text
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime           @updatedAt @map("updated_at") @db.Timestamptz
+
+  location         Location       @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  recommendation   Recommendation? @relation(fields: [recommendationId], references: [id], onDelete: SetNull)
+  approvedByUser   User?          @relation("ApprovedByUser", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  publishedByUser  User?          @relation("PublishedByUser", fields: [publishedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([locationId])
+  @@index([createdAt(sort: Desc)])
+  @@index([locationId, createdAt(sort: Desc)])
+  @@index([entityType])
+  @@map("change_log")
+}
+
+model AiGenerationLog {
+  id              String   @id @default(uuid()) @db.Uuid
+  draftType       String   @map("draft_type") @db.VarChar(50)
+  entityType      String   @map("entity_type") @db.VarChar(50)
+  entityId        String?  @map("entity_id") @db.Uuid
+  locationId      String   @map("location_id") @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  modelUsed       String?  @map("model_used") @db.VarChar(100)
+  promptContextJson Json?  @map("prompt_context_json")
+  outputPreview   String?  @map("output_preview") @db.VarChar(500)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  location Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@index([locationId])
+  @@index([draftType])
+  @@index([createdAt(sort: Desc)])
+  @@map("ai_generation_logs")
+}
