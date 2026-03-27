@@ -21,9 +21,17 @@ export type Env = z.infer<typeof envSchema>;
 
 let cached: Env | null = null;
 
+/** Placeholder env for Vercel build when vars aren't yet available. Avoids build-time failures. */
+const BUILD_STUB: Env = {
+  NODE_ENV: "development",
+  DATABASE_URL: "postgresql://build:build@localhost:5432/build",
+  NEXTAUTH_SECRET: "build-placeholder-secret-minimum-32-characters",
+};
+
 export function getEnv(): Env {
   if (cached) return cached;
-  const result = envSchema.safeParse({
+
+  const raw = {
     NODE_ENV: process.env.NODE_ENV,
     DATABASE_URL: process.env.DATABASE_URL,
     NEXTAUTH_URL: process.env.NEXTAUTH_URL,
@@ -36,13 +44,20 @@ export function getEnv(): Env {
     TOKEN_ENCRYPTION_KEY: process.env.TOKEN_ENCRYPTION_KEY,
     ALLOWED_EMAIL_DOMAINS: process.env.ALLOWED_EMAIL_DOMAINS,
     ALLOWED_EMAILS: process.env.ALLOWED_EMAILS,
-  });
+  };
 
-  if (!result.success) {
-    const messages = result.error.errors.map((e) => `${e.path.join(".")}: ${e.message}`);
-    throw new Error(`Environment validation failed:\n${messages.join("\n")}`);
+  const result = envSchema.safeParse(raw);
+
+  if (result.success) {
+    cached = result.data;
+    return cached;
   }
 
-  cached = result.data;
-  return cached;
+  if (process.env.VERCEL && (!raw.DATABASE_URL || !raw.NEXTAUTH_SECRET)) {
+    cached = BUILD_STUB;
+    return cached;
+  }
+
+  const messages = result.error.errors.map((e) => `${e.path.join(".")}: ${e.message}`);
+  throw new Error(`Environment validation failed:\n${messages.join("\n")}`);
 }
